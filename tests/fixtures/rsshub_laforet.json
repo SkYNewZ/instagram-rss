@@ -1,0 +1,49 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "Nicolas Laforet (@laforet.dev) - Instagram",
+  "home_page_url": "https://www.instagram.com/laforet.dev",
+  "description": "J’aide les devs à faire sens de l’IA 2000+ devs accompagnés | Dev Secteur IA 📩 nicolas@laforet.dev ↓ Start here ↓ - Powered by RSSHub",
+  "icon": "https://cdn.example.test/icon.jpg",
+  "language": "zh-cn",
+  "items": [
+    {
+      "id": "4050865524744416816",
+      "url": "https://www.instagram.com/p/Dg3kLt7RG4w/",
+      "title": "[575] J’ai laissé GPT-6.3 Astra refaire mon portfolio et le résultat est bluffant 🤯",
+      "content_html": "[575] J’ai laissé GPT-6.3 Astra refaire mon portfolio et le résultat est bluffant 🤯<br><br>Je lui ai simplement donné le lien de mon site, sans aucune direction artistique. Il a même généré ses propres visuels.<br>Et ce qui m’intéresse le plus, c’est sa compréhension native de l’audio et ce que ça pourrait changer pour le montage vidéo.<br><br>Dispo dès maintenant dans Codex avec ton abonnement ChatGPT 👀<br><video controls=\"\" preload=\"metadata\" poster=\"https://cdn.example.test/poster.jpg\"><source src=\"https://cdn.example.test/4050865524744416816.mp4\" type=\"video/mp4\"></video>",
+      "summary": "[575] J’ai laissé GPT-6.3 Astra refaire mon portfolio et le résultat est bluffant 🤯\n\nJe lui ai simplement donné le lien de mon site, sans aucune direction artistique. Il a même généré ses propres visuels.\nEt ce qui m’intéresse le plus, c’est sa compréhension native de l’audio et ce que ça pourrait changer pour le montage vidéo.\n\nDispo dès maintenant dans Codex avec ton abonnement ChatGPT 👀",
+      "date_published": "2026-12-13T00:14:52.000Z",
+      "authors": [
+        {
+          "name": "laforet.dev"
+        }
+      ]
+    },
+    {
+      "id": "4050060591356953562",
+      "url": "https://www.instagram.com/p/Dg0tKZSo8Pa/",
+      "title": "[574] Bientôt, tes papiers d'identité pour télécharger une IA ?",
+      "content_html": "[574] Bientôt, tes papiers d'identité pour télécharger une IA ?<br><br>Deux élus américains ont déposé le TRACE Act : Hugging Face et GitHub devraient vérifier l'identité de ceux qui téléchargent certains modèles, les chinois en premier.<br>Un hacker ne montrera jamais ses papiers, donc ça retombe sur toi, moi et les entreprises.<br>Et la liste peut s'allonger à presque n'importe quel modèle.<br>En Europe on n'est pas touchés pour l'instant, et rien n'est encore voté.<br><video controls=\"\" preload=\"metadata\" poster=\"https://cdn.example.test/poster.jpg\"><source src=\"https://cdn.example.test/4050060591356953562.mp4\" type=\"video/mp4\"></video>",
+      "summary": "[574] Bientôt, tes papiers d'identité pour télécharger une IA ?\n\nDeux élus américains ont déposé le TRACE Act : Hugging Face et GitHub devraient vérifier l'identité de ceux qui téléchargent certains modèles, les chinois en premier.\nUn hacker ne montrera jamais ses papiers, donc ça retombe sur toi, moi et les entreprises.\nEt la liste peut s'allonger à presque n'importe quel modèle.\nEn Europe on n'est pas touchés pour l'instant, et rien n'est encore voté.",
+      "date_published": "2026-12-11T21:35:34.000Z",
+      "authors": [
+        {
+          "name": "laforet.dev"
+        }
+      ]
+    },
+    {
+      "id": "3559435289249486911",
+      "url": "https://www.instagram.com/p/DFlp4lwtJg_/",
+      "title": "Hello, World! 🚀",
+      "content_html": "Hello, World! 🚀<br><br>I’m excited to kick off this journey! I’ve been delaying the creation of this account for too long now.<br><br>I’m Nicolas, an indie hacker building software in public 👨‍💻<br>I’ll be sharing ups and downs and lessons I learn along the way. Mostly about dev, fitness, health, learning, tinkering, business and personal growth 💪<br><br>#indiehackers #indiedev #buildinpublic #helloworld #personalgrowth #dev<br><img src=\"https://cdn.example.test/3559435289249486911.jpg\" alt=\"Photo by Nicolas Laforet on February 02, 2025.\" referrerpolicy=\"no-referrer\"><br><img src=\"https://cdn.example.test/3559435289249486911.jpg\" alt=\"Photo by Nicolas Laforet on February 02, 2025.\" referrerpolicy=\"no-referrer\"><br><img src=\"https://cdn.example.test/3559435289249486911.jpg\" alt=\"Photo by Nicolas Laforet on February 02, 2025.\" referrerpolicy=\"no-referrer\"><br><img src=\"https://cdn.example.test/3559435289249486911.jpg\" alt=\"Photo by Nicolas Laforet on February 02, 2025.\" referrerpolicy=\"no-referrer\"><br><img src=\"https://cdn.example.test/3559435289249486911.jpg\" alt=\"Photo by Nicolas Laforet on February 02, 2025.\" referrerpolicy=\"no-referrer\">",
+      "summary": "Hello, World! 🚀\n\nI’m excited to kick off this journey! I’ve been delaying the creation of this account for too long now.\n\nI’m Nicolas, an indie hacker building software in public 👨‍💻\nI’ll be sharing ups and downs and lessons I learn along the way. Mostly about dev, fitness, health, learning, tinkering, business and personal growth 💪\n\n#indiehackers #indiedev #buildinpublic #helloworld #personalgrowth #dev",
+      "date_published": "2025-02-02T23:09:33.000Z",
+      "authors": [
+        {
+          "name": "laforet.dev"
+        }
+      ]
+    }
+  ]
+}

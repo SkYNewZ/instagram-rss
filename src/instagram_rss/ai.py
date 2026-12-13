@@ -1,0 +1,88 @@
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+SYSTEM_PROMPT = """You summarize short Instagram videos for an RSS feed.
+The reader does not watch the video: tell them the subject, the author's opinion and the context.
+Write in the language with ISO code "{language}".
+Reply with json only, in exactly this shape:
+{{"title": "subject of the post in under 12 words", "bullets": ["3 to 5 short sentences: what is said, the opinion, the context"], "tags": ["2 to 4 lowercase theme tags"]}}"""
+
+
+class SummaryError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Summary:
+    title: str
+    bullets: tuple[str, ...]
+    tags: tuple[str, ...]
+
+
+def transcribe(client: httpx.Client, base_url: str, api_key: str, model: str, audio: Path) -> str:
+    with audio.open("rb") as f:
+        response = client.post(
+            f"{base_url}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data={"model": model},
+            files={"file": (audio.name, f, "audio/mpeg")},
+        )
+    response.raise_for_status()
+    return str(response.json().get("text") or "").strip()
+
+
+def build_user_message(caption: str, transcript: str) -> str:
+    return f"Post caption:\n{caption.strip() or '(none)'}\n\nVideo transcript:\n{transcript.strip() or '(no speech)'}"
+
+
+def parse_summary(content: str) -> Summary:
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError as err:
+        raise SummaryError(f"summary is not JSON: {content[:200]!r}") from err
+    if not isinstance(data, dict):
+        raise SummaryError("summary JSON is not an object")
+    title = data.get("title")
+    bullets = data.get("bullets")
+    tags = data.get("tags", [])
+    if not isinstance(title, str) or not title.strip():
+        raise SummaryError("summary has no title")
+    if not isinstance(bullets, list) or not bullets or not all(isinstance(b, str) and b.strip() for b in bullets):
+        raise SummaryError("summary bullets must be a non-empty list of strings")
+    if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        raise SummaryError("summary tags must be a list of strings")
+    return Summary(
+        title=title.strip(),
+        bullets=tuple(b.strip() for b in bullets[:5]),
+        tags=tuple(dict.fromkeys(t.strip().lower() for t in tags if t.strip()))[:4],
+    )
+
+
+def summarize(
+    client: httpx.Client,
+    base_url: str,
+    api_key: str,
+    model: str,
+    language: str,
+    caption: str,
+    transcript: str,
+) -> Summary:
+    response = client.post(
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json={
+            "model": model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT.format(language=language)},
+                {"role": "user", "content": build_user_message(caption, transcript)},
+            ],
+            "response_format": {"type": "json_object"},
+            "max_tokens": 1000,
+            "temperature": 0.2,
+        },
+    )
+    response.raise_for_status()
+    return parse_summary(response.json()["choices"][0]["message"]["content"] or "")
