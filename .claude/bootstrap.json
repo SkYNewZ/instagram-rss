@@ -1,6 +1,6 @@
 {
   "base": "main",
-  "ci": "none",
+  "ci": "github",
   "formatter": "ruff",
   "reviewer": null,
   "rules": [],

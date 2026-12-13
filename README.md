@@ -1,5 +1,7 @@
 # instagram-rss
 
+[![verify](https://github.com/SkYNewZ/instagram-rss/actions/workflows/verify.yml/badge.svg)](https://github.com/SkYNewZ/instagram-rss/actions/workflows/verify.yml)
+
 RSS 2.0 feeds of Instagram accounts, one entry per post, with an AI summary of **what is said in the video**: a title (the subject), 3 to 5 bullet points (opinion, context), theme tags and the link to the original post. Made for people who follow creators for their ideas, not for the videos.
 
 ```mermaid
@@ -23,7 +25,7 @@ flowchart LR
 
 ```bash
 cp .env.example .env   # set ACCOUNTS, TRANSCRIBE_API_KEY, LLM_API_KEY
-docker compose up -d --build
+docker compose up -d   # pulls ghcr.io/skynewz/instagram-rss (amd64, arm64); add --build to build from source
 ```
 
 Feeds: `http://localhost:8080/feeds/<account>.xml`, and `http://localhost:8080/feeds/all.xml` for every account in one feed. The first check runs at startup and summarizes the `BACKFILL` newest posts.
@@ -37,6 +39,8 @@ Every setting is documented in [`.env.example`](.env.example).
 From a home connection, RSSHub lists public profiles without a cookie. From a datacenter IP, Instagram often answers 401 or 429. Then set `INSTAGRAM_COOKIE` to the `sessionid` and `ds_user_id` cookies of a **throwaway** account. The account may get suspended, so never use your own.
 
 ### Deploy to another Docker host
+
+Without the repository: copy `make deploy-compose`'s output (both compose files merged, Tailscale variant) and a `.env` to the host, then `docker compose up -d`.
 
 `make deploy DEPLOY_HOST=<ssh host>` builds the image locally (`DEPLOY_PLATFORM`, default `linux/arm64`), loads it on the host over SSH, writes `DEPLOY_DIR/docker-compose.yaml` (default `/opt/instagram-rss`, Tailscale variant) and starts it. The host needs Docker and passwordless `sudo`; create `DEPLOY_DIR/.env` there once. Put `DEPLOY_HOST = ...` in a git-ignored `local.mk` to skip the argument.
 
@@ -59,13 +63,6 @@ docker compose -f compose.yml -f compose.tailscale.yml up -d --build
 
 2. Generate an auth key (Settings → Keys): **reusable**, **not ephemeral**, **pre-approved**, tagged `tag:container`. Put it in `TS_AUTHKEY`. A tagged node has no key expiry. The node state is kept in the `tailscale` volume, so the key is only used at first login.
 3. Set `TS_TAGS` if you use another tag than `tag:container`, and `TS_HOSTNAME` to choose the node name.
-
-## Deploy on Dokploy
-
-1. Create a **Docker Compose** service from this repository.
-2. Compose path: `compose.yml`. For the tailnet-only setup, set **Advanced → Command** to the default command shown in the UI with a second file added: `compose -p <app-name> -f compose.yml -f compose.tailscale.yml up -d --build --remove-orphans`. The custom command replaces the default one entirely.
-3. Paste the variables of `.env.example` into the service environment. Dokploy writes them to `.env`, which the compose files read.
-4. Deploy. Check the logs for `post <account>/<id> summarized`.
 
 ## Develop
 

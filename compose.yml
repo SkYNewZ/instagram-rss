@@ -14,7 +14,7 @@ services:
       start_period: 60s
 
   app:
-    image: ${IMAGE:-instagram-rss:latest}
+    image: ${IMAGE:-ghcr.io/skynewz/instagram-rss:latest}
     build: .
     restart: unless-stopped
     depends_on:

@@ -1,0 +1,39 @@
+name: verify
+
+on:
+  pull_request:
+    paths-ignore: &docs
+      - "**.md"
+      - LICENSE
+      - .env.example
+      - .claude/**
+      - .github/dependabot.yml
+  push:
+    branches: [main]
+    paths-ignore: *docs
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: uv sync --locked
+      - run: make verify
+
+  mutation:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: uv sync --locked
+      - run: make check test mutate-full build

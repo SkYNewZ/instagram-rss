@@ -21,12 +21,15 @@ Invariants:
 
 Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tailscale.yml` (sidecar, `tailscale serve` config inline in `configs.serve`, so the stack deploys from the compose files alone). Settings: `.env.example`.
 
-## Commands
+CI: `verify.yml` runs the gate (PR: `make verify`; push to `main`: `mutate-full`), skipped for docs-only changes (`paths-ignore`). `deploy.yml` runs on a green `verify` push: builds `ghcr.io/skynewz/instagram-rss` (amd64 + arm64) from the verified SHA, then over Tailscale + SSH writes `make deploy-compose` to `/opt/instagram-rss` on `vars.DEPLOY_HOST` and runs `compose up --pull always --wait`. The host's `.env` is never touched; secrets live in the `production` environment.
+
+## Working notes
 
 ```bash
 uv run pytest tests/test_units.py::test_render_rss   # one test
-docker compose up -d --build                          # live run, needs .env
-make deploy                                          # build here, docker load + compose up on DEPLOY_HOST (local.mk) over SSH
+docker compose up -d --build                          # live run from source, needs .env
+make deploy-compose                                   # merged compose (Tailscale variant) the host runs
+make deploy                                           # manual deploy: build here, docker load + compose up on DEPLOY_HOST over SSH
 ```
 
 - Trunk-based: `BASE ?= HEAD~1` above the bootstrap block, so `make mutate` / `verify` mutate the last commit, not a diff against `main`.

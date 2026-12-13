@@ -27,13 +27,15 @@ verify: check test mutate build
 -include local.mk
 DEPLOY_DIR ?= /opt/instagram-rss
 DEPLOY_PLATFORM ?= linux/arm64
+IMAGE ?= ghcr.io/skynewz/instagram-rss:latest
 COMPOSE_FILES := -f compose.yml -f compose.tailscale.yml
-.PHONY: deploy
+.PHONY: deploy deploy-compose
+deploy-compose:
+	@TS_AUTHKEY=unused docker compose $(COMPOSE_FILES) config --no-interpolate --no-path-resolution \
+		| yq 'del(.services.app.build) | del(.name) | .services.app.labels["com.centurylinklabs.watchtower.enable"] = "false"'
 deploy:
 	@test -n "$(DEPLOY_HOST)" || { echo "set DEPLOY_HOST (e.g. in local.mk)"; exit 1; }
-	docker buildx build --platform $(DEPLOY_PLATFORM) -t instagram-rss:latest --load .
-	docker save instagram-rss:latest | gzip -1 | ssh $(DEPLOY_HOST) 'gunzip | sudo docker load'
-	TS_AUTHKEY=unused docker compose $(COMPOSE_FILES) config --no-interpolate --no-path-resolution \
-		| yq 'del(.services.app.build) | del(.name) | .services.app.labels["com.centurylinklabs.watchtower.enable"] = "false"' \
-		| ssh $(DEPLOY_HOST) 'sudo mkdir -p $(DEPLOY_DIR) && sudo tee $(DEPLOY_DIR)/docker-compose.yaml >/dev/null'
+	docker buildx build --platform $(DEPLOY_PLATFORM) -t $(IMAGE) --load .
+	docker save $(IMAGE) | gzip -1 | ssh $(DEPLOY_HOST) 'gunzip | sudo docker load'
+	$(MAKE) -s deploy-compose | ssh $(DEPLOY_HOST) 'sudo mkdir -p $(DEPLOY_DIR) && sudo tee $(DEPLOY_DIR)/docker-compose.yaml >/dev/null'
 	ssh $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && sudo docker compose up -d && sudo docker image prune -f >/dev/null'

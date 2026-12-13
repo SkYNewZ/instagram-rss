@@ -1,0 +1,85 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  # workflow_run starts from the tip of main: build the commit that verify passed, not a newer one.
+  REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  image:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REVISION }}
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-,value=${{ env.REVISION }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REVISION }}
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Reach the host over the tailnet
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          ip=$(tailscale ip -4 "$DEPLOY_HOST")
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/key && printf '%s\n' "$SSH_KEY" > ~/.ssh/key
+          ssh-keyscan -T 15 "$ip" > ~/.ssh/known_hosts
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/key\n' "$ip" "$SSH_USER" > ~/.ssh/config
+      # Secrets stay in DEPLOY_DIR/.env on the host; only the compose file is replaced.
+      - name: Write the compose file and restart
+        timeout-minutes: 5
+        run: |
+          make -s deploy-compose | ssh target 'cat > /opt/instagram-rss/docker-compose.yaml'
+          ssh target 'cd /opt/instagram-rss && docker compose up -d --pull always --remove-orphans --wait --wait-timeout 180 && docker image prune -f >/dev/null'
