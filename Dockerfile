@@ -14,6 +14,5 @@ COPY --from=build /app/.venv /app/.venv
 ENV PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8080
-HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
-    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ.get('PORT', '8080')}/\", timeout=4)"]
+HEALTHCHECK --interval=60s --timeout=5s --start-period=30s CMD ["/app/.venv/bin/python", "-m", "instagram_rss.health"]
 CMD ["/app/.venv/bin/instagram-rss"]

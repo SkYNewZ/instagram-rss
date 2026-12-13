@@ -8,7 +8,7 @@ import httpx
 import pytest
 from shared import FIXTURE
 
-from instagram_rss import config, main, media, store
+from instagram_rss import ai, config, health, main, media, store
 
 ENV = {
     "ACCOUNTS": "laforet.dev",
@@ -20,8 +20,14 @@ SUMMARY = {"title": "Sujet", "bullets": ["Il dit ceci."], "tags": ["ia"]}
 
 
 class FakeApis:
-    def __init__(self, fail_ids: frozenset[str] = frozenset(), broken_accounts: frozenset[str] = frozenset()):
+    def __init__(
+        self,
+        fail_ids: frozenset[str] = frozenset(),
+        broken_accounts: frozenset[str] = frozenset(),
+        fail_status: int = 422,
+    ):
         self.fail_ids = fail_ids
+        self.fail_status = fail_status
         self.broken_accounts = broken_accounts
         self.requests: list[httpx.Request] = []
 
@@ -34,7 +40,7 @@ class FakeApis:
             return httpx.Response(200, json={"text": " bonjour "})
         body = json.loads(request.content)
         if any(i in body["messages"][1]["content"] for i in self.fail_ids):
-            return httpx.Response(500)
+            return httpx.Response(self.fail_status)
         return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(SUMMARY)}}]})
 
 
@@ -71,15 +77,22 @@ def test_cycle_summarizes_videos_and_writes_feeds(tmp_path):
     assert account_items[0].findtext("title") == "Sujet"
     assert len(items(out / "all.xml")) == 2
 
+    listing = apis.requests[0]
+    assert listing.url.path == "/instagram/user/laforet.dev"
+    assert listing.url.params["format"] == "json"
     stt = [r for r in apis.requests if r.url.path == "/openai/v1/audio/transcriptions"]
     assert len(stt) == 2
     assert stt[0].headers["authorization"] == "Bearer stt-key"
     assert b"whisper-large-v3-turbo" in stt[0].content
+    assert b'filename="audio.mp3"' in stt[0].content
+    assert b"\r\n\r\nmp3\r\n" in stt[0].content
     chat = [r for r in apis.requests if r.url.path == "/chat/completions"]
     assert chat[0].headers["authorization"] == "Bearer llm-key"
     body = json.loads(chat[0].content)
     assert body["model"] == "deepseek-flash"
     assert body["response_format"] == {"type": "json_object"}
+    assert body["max_tokens"] == ai.MAX_TOKENS
+    assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert '"fr"' in body["messages"][0]["content"]
     assert "bonjour" in body["messages"][1]["content"]
 
@@ -168,3 +181,59 @@ def test_extract_audio_rejects_oversized(tmp_path, monkeypatch):
     monkeypatch.setattr(media, "MAX_AUDIO_BYTES", 10)
     with pytest.raises(media.MediaError, match="upload limit"):
         media.extract_audio(str(video), tmp_path / "a.mp3")
+
+
+def test_rate_limited_request_is_retried(monkeypatch):
+    monkeypatch.setattr(ai.time, "sleep", lambda _: None)
+    replies = iter([httpx.Response(429, headers={"retry-after": "1"}), httpx.Response(429), httpx.Response(200)])
+    with httpx.Client(transport=httpx.MockTransport(lambda _: next(replies))) as client:
+        assert ai.post_with_retry(client, "https://api.test/x").status_code == 200
+
+
+def test_rate_limit_gives_up_after_retries(monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr(ai.time, "sleep", sleeps.append)
+    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(429)))
+    with pytest.raises(httpx.HTTPStatusError):
+        ai.post_with_retry(client, "https://api.test/x")
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+@pytest.mark.usefixtures("fake_audio")
+def test_provider_outage_spends_no_attempt(tmp_path):
+    outage = FakeApis(fail_ids=frozenset({"[575]"}), fail_status=503)
+    for _ in range(4):
+        run(tmp_path, outage)
+    out = run(tmp_path, FakeApis())
+    assert len(items(out / "laforet.dev.xml")) == 2
+
+
+@pytest.mark.parametrize(
+    ("exc", "post_failure"),
+    [
+        (media.MediaError("no audio"), True),
+        (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(422)), True),
+        (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(503)), False),
+        (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(401)), False),
+        (httpx.ConnectTimeout("t"), False),
+    ],
+)
+def test_is_post_failure(exc, post_failure):
+    assert main.is_post_failure(exc) is post_failure
+
+
+@pytest.mark.usefixtures("fake_audio")
+def test_heartbeat_only_on_successful_listing(tmp_path):
+    run(tmp_path, FakeApis(broken_accounts=frozenset({"laforet.dev"})))
+    assert not (tmp_path / main.HEARTBEAT).exists()
+    run(tmp_path, FakeApis())
+    assert (tmp_path / main.HEARTBEAT).exists()
+
+
+def test_heartbeat_freshness(tmp_path):
+    env = {"DATA_DIR": str(tmp_path), "POLL_INTERVAL": "100"}
+    assert not health.heartbeat_is_fresh(env, 0)
+    (tmp_path / main.HEARTBEAT).touch()
+    mtime = (tmp_path / main.HEARTBEAT).stat().st_mtime
+    assert health.heartbeat_is_fresh(env, mtime + 799)
+    assert not health.heartbeat_is_fresh(env, mtime + 800)

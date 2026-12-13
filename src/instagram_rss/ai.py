@@ -1,6 +1,8 @@
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -15,6 +17,7 @@ Reply with json only, in exactly this shape:
 
 # Room for reasoning models (deepseek-flash, gpt-oss) whose thinking tokens count against the cap.
 MAX_TOKENS = 4000
+RATE_LIMIT_RETRIES = 4
 
 
 class SummaryError(ValueError):
@@ -28,15 +31,25 @@ class Summary:
     tags: tuple[str, ...]
 
 
-def transcribe(client: httpx.Client, cfg: Config, audio: Path) -> str:
-    with audio.open("rb") as f:
-        response = client.post(
-            f"{cfg.transcribe_base_url}/audio/transcriptions",
-            headers={"Authorization": f"Bearer {cfg.transcribe_api_key}"},
-            data={"model": cfg.transcribe_model},
-            files={"file": (audio.name, f, "audio/mpeg")},
-        )
+def post_with_retry(client: httpx.Client, url: str, **kwargs: Any) -> httpx.Response:
+    for attempt in range(RATE_LIMIT_RETRIES):
+        response = client.post(url, **kwargs)
+        if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES - 1:
+            break
+        retry_after = response.headers.get("retry-after", "")
+        time.sleep(min(float(retry_after) if retry_after.isdigit() else 2.0**attempt, 60))
     response.raise_for_status()
+    return response
+
+
+def transcribe(client: httpx.Client, cfg: Config, audio: Path) -> str:
+    response = post_with_retry(
+        client,
+        f"{cfg.transcribe_base_url}/audio/transcriptions",
+        headers={"Authorization": f"Bearer {cfg.transcribe_api_key}"},
+        data={"model": cfg.transcribe_model},
+        files={"file": (audio.name, audio.read_bytes(), "audio/mpeg")},
+    )
     return str(response.json().get("text") or "").strip()
 
 
@@ -68,7 +81,8 @@ def parse_summary(content: str) -> Summary:
 
 
 def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str) -> Summary:
-    response = client.post(
+    response = post_with_retry(
+        client,
         f"{cfg.llm_base_url}/chat/completions",
         headers={"Authorization": f"Bearer {cfg.llm_api_key}"},
         json={
@@ -82,7 +96,6 @@ def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str) 
             "temperature": 0.2,
         },
     )
-    response.raise_for_status()
     choice = response.json()["choices"][0]
     if choice.get("finish_reason") == "length":
         raise SummaryError(f"summary cut at max_tokens={MAX_TOKENS}; the model reasons longer than that")

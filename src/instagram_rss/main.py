@@ -16,6 +16,7 @@ from instagram_rss import ai, feed, media, rsshub, store
 from instagram_rss.config import GLOBAL_FEED, Config, ConfigError, load
 
 logger = logging.getLogger("instagram_rss")
+HEARTBEAT = "last_ok"
 
 
 def summarize_post(cfg: Config, client: httpx.Client, post: rsshub.Post) -> ai.Summary:
@@ -27,6 +28,16 @@ def summarize_post(cfg: Config, client: httpx.Client, post: rsshub.Post) -> ai.S
     return ai.summarize(client, cfg, post.caption, transcript)
 
 
+POST_SPECIFIC_STATUS = frozenset({400, 413, 415, 422})
+
+
+def is_post_failure(exc: Exception) -> bool:
+    # Outages, rate limits and bad keys are not the post's fault: retry them every cycle without spending an attempt.
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in POST_SPECIFIC_STATUS
+    return not isinstance(exc, httpx.TransportError)
+
+
 def process_account(cfg: Config, client: httpx.Client, db: sqlite3.Connection, account: str) -> None:
     posts = rsshub.fetch_posts(client, cfg.rsshub_url, account)
     settled = store.settled_ids(db, account)
@@ -36,7 +47,10 @@ def process_account(cfg: Config, client: httpx.Client, db: sqlite3.Connection, a
             continue
         try:
             summary = summarize_post(cfg, client, post)
-        except Exception:
+        except Exception as exc:
+            if not is_post_failure(exc):
+                logger.exception("post %s/%s skipped this cycle, provider unavailable", account, post.id)
+                continue
             attempts = store.record_failure(db, post)
             logger.exception(
                 "post %s/%s failed (attempt %d/%d)",
@@ -69,6 +83,9 @@ def run_cycle(cfg: Config, client: httpx.Client, db: sqlite3.Connection, feeds_d
             process_account(cfg, client, db, account)
         except Exception:
             logger.exception("account %s skipped this cycle", account)
+        else:
+            # The Docker healthcheck fails when no account could be listed for two cycles (e.g. Instagram blocks the IP).
+            (cfg.data_dir / HEARTBEAT).touch()
     write_feeds(cfg, db, feeds_dir)
 
 
@@ -92,6 +109,7 @@ def main() -> None:
     feeds_dir = www / "feeds"
     feeds_dir.mkdir(parents=True, exist_ok=True)
     db = store.connect(cfg.data_dir / "posts.db")
+    (cfg.data_dir / HEARTBEAT).touch()
     serve(www, cfg.port)
     logger.info("serving %s on :%d, accounts: %s", feeds_dir, cfg.port, ", ".join(cfg.accounts))
     with httpx.Client(timeout=120) as client:

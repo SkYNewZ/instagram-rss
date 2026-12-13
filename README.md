@@ -16,7 +16,8 @@ flowchart LR
 - Listing: a self-hosted [RSSHub](https://github.com/DIYgod/RSSHub) container (`/instagram/user/<name>`), started by the same compose file.
 - Audio: `ffmpeg` pulls a 16 kHz mono mp3 from the video URL. No video is stored.
 - Transcription and summary: any OpenAI-compatible API (Groq, OpenAI, Mistral, DeepSeek, OpenRouter, a local server...). Nothing runs locally besides ffmpeg.
-- State: SQLite on the `data` volume. A post is summarized once. A failing post is retried at the next check, and dropped after 3 failures. A failing account never blocks the others, and the last good feed keeps being served.
+- State: SQLite on the `data` volume. A post is summarized once. A post that fails on its own (unreadable audio, invalid summary) is dropped after 3 checks; provider outages, rate limits and bad keys never drop posts. A failing account never blocks the others, and the last good feed keeps being served.
+- Health: the container turns `unhealthy` when no account could be listed for two check intervals, the usual sign that Instagram blocks the server (see below).
 
 ## Run
 

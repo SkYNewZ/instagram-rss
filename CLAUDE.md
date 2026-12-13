@@ -10,7 +10,8 @@ Service that turns Instagram accounts into RSS 2.0 feeds: one entry per post, su
 `rsshub.fetch_posts` (RSSHub container, `/instagram/user/<name>?format=json`) → keep `MEDIA_TYPES`, then the `BACKFILL` newest → skip ids `store.settled_ids` returns → `media.extract_audio` (ffmpeg on the signed CDN mp4) → `ai.transcribe` → `ai.summarize` (JSON mode) → `store.save_done`. Then `write_feeds` renders `<account>.xml` and `all.xml` from SQLite.
 
 Invariants:
-- A post or account failure is logged and never stops the cycle; `store.record_failure` retries next cycle, `failed` after `MAX_ATTEMPTS`. Feeds are only replaced atomically, so the last good one stays served.
+- A post or account failure is logged and never stops the cycle. Only post-specific errors (`main.is_post_failure`) spend an attempt; `failed` after `MAX_ATTEMPTS`. Outages, 429 (retried in `ai.post_with_retry`) and bad keys retry every cycle. Feeds are only replaced atomically, so the last good one stays served.
+- `DATA_DIR/last_ok` is touched when an account is listed; `instagram_rss.health` (Docker `HEALTHCHECK`) fails after two poll intervals without it.
 - Video detection comes from RSSHub's `content_html` (`<source src>`), contract read from RSSHub `lib/routes/instagram/templates/render.ts`. `tests/fixtures/rsshub_laforet.json` is a recorded response: re-record it if RSSHub changes.
 - Transcription and summary use only the OpenAI-compatible contract (no provider-specific params), so Groq, Mistral, OpenAI, DeepSeek stay interchangeable through env vars.
 - `httpx` is the only runtime dependency; RSS is built with stdlib `xml.etree`, served by stdlib `http.server` from `DATA_DIR/www`.
