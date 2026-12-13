@@ -22,7 +22,7 @@ def make_post(id_: str = "1", day: int = 1, video: bool = True, account: str = "
     )
 
 
-SUMMARY = ai.Summary(title="Titre", bullets=("Point <un>", "Point deux"), tags=("ia", "dev"))
+SUMMARY = ai.Summary(title="Titre", bullets=("Point <un>", 'L\'auteur dit "oui"'), tags=("ia", "dev"))
 
 
 def test_config_defaults():
@@ -208,7 +208,7 @@ def test_render_rss():
     assert item.findtext(f"{{{feed.DC}}}creator") == "acc"
     assert [c.text for c in item.findall("category")] == ["ia", "dev"]
     assert item.findtext("description") == (
-        "<ul><li>Point &lt;un&gt;</li><li>Point deux</li></ul>"
+        '<ul><li>Point &lt;un&gt;</li><li>L\'auteur dit "oui"</li></ul>'
         '<p><a href="https://www.instagram.com/p/x/">@acc on Instagram</a></p>'
     )
 

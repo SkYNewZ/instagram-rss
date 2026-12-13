@@ -11,7 +11,7 @@ ET.register_namespace("dc", DC)
 
 
 def describe(entry: Entry) -> str:
-    bullets = "".join(f"<li>{escape(b)}</li>" for b in entry.summary.bullets)
+    bullets = "".join(f"<li>{escape(b, quote=False)}</li>" for b in entry.summary.bullets)
     return f'<ul>{bullets}</ul><p><a href="{escape(entry.url)}">@{escape(entry.account)} on Instagram</a></p>'
 
 
