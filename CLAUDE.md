@@ -17,7 +17,7 @@ Invariants:
 - `httpx` is the only runtime dependency; RSS is built with stdlib `xml.etree`, served by stdlib `http.server` from `DATA_DIR/www`.
 - Account names are validated at `config.load` because they become file names; `all` is reserved for the global feed.
 
-Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tailscale.yml` (sidecar, `tailscale serve` from `deploy/tailscale/serve.json`). Settings: `.env.example`.
+Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tailscale.yml` (sidecar, `tailscale serve` config inline in `configs.serve`, so the stack deploys from the compose files alone). Settings: `.env.example`.
 
 ## Commands
 

@@ -11,6 +11,7 @@ services:
       start_period: 60s
 
   app:
+    image: ${IMAGE:-instagram-rss:latest}
     build: .
     restart: unless-stopped
     depends_on:
