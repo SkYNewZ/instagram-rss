@@ -1,0 +1,26 @@
+# Optional: reach the feeds only over a tailnet, at https://<TS_HOSTNAME>.<tailnet>.ts.net/feeds/
+#   docker compose -f compose.yml -f compose.tailscale.yml up -d
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    restart: unless-stopped
+    hostname: ${TS_HOSTNAME:-instagram-rss}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY}
+      TS_EXTRA_ARGS: --advertise-tags=${TS_TAGS:-tag:container}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+      # A directory, not a file: Tailscale only sees serve config updates through a mounted directory.
+      - ./deploy/tailscale:/config:ro
+
+  app:
+    network_mode: service:tailscale
+    depends_on:
+      tailscale:
+        condition: service_started
+    ports: !reset []
+
+volumes:
+  tailscale:

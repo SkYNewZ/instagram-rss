@@ -1,0 +1,32 @@
+services:
+  rsshub:
+    image: diygod/rsshub:latest
+    restart: unless-stopped
+    environment:
+      INSTAGRAM_COOKIE: ${INSTAGRAM_COOKIE:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1200/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      rsshub:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      RSSHUB_URL: http://rsshub:1200
+      DATA_DIR: /data
+      PORT: "8080"
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
