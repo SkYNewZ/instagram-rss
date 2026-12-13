@@ -1,0 +1,13 @@
+{
+  "headers": {
+    "x-ratelimit-limit-requests": "2000",
+    "x-ratelimit-remaining-requests": "1999",
+    "x-ratelimit-reset-requests": "43.2s"
+  },
+  "body": {
+    "text": " Bonjour à tous. Aujourd'hui je vous parle des modèles de langage open source. A mon avis, ils rattrapent les modèles fermés plus vite que prévu, surtout pour le code. Abonnez-vous pour la suite.",
+    "x_groq": {
+      "id": "req_fixture"
+    }
+  }
+}

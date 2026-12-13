@@ -6,59 +6,9 @@ from xml.etree import ElementTree as ET
 
 import httpx
 import pytest
-from shared import FIXTURE
+from shared import TITLE, FakeApis, run
 
-from instagram_rss import ai, config, health, main, media, store
-
-ENV = {
-    "ACCOUNTS": "laforet.dev",
-    "TRANSCRIBE_API_KEY": "stt-key",
-    "LLM_API_KEY": "llm-key",
-    "RSSHUB_URL": "http://rsshub:1200",
-}
-SUMMARY = {"title": "Sujet", "bullets": ["Il dit ceci."], "tags": ["ia"]}
-
-
-class FakeApis:
-    def __init__(
-        self,
-        fail_ids: frozenset[str] = frozenset(),
-        broken_accounts: frozenset[str] = frozenset(),
-        fail_status: int = 422,
-    ):
-        self.fail_ids = fail_ids
-        self.fail_status = fail_status
-        self.broken_accounts = broken_accounts
-        self.requests: list[httpx.Request] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if request.url.host == "rsshub":
-            broken = request.url.path.rsplit("/", 1)[-1] in self.broken_accounts
-            return httpx.Response(503 if broken else 200, json=FIXTURE)
-        if request.url.path.endswith("/audio/transcriptions"):
-            return httpx.Response(200, json={"text": " bonjour "})
-        body = json.loads(request.content)
-        if any(i in body["messages"][1]["content"] for i in self.fail_ids):
-            return httpx.Response(self.fail_status)
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(SUMMARY)}}]})
-
-
-@pytest.fixture
-def fake_audio(monkeypatch):
-    def extract(url: str, out: Path) -> Path:
-        out.write_bytes(b"mp3")
-        return out
-
-    monkeypatch.setattr(media, "extract_audio", extract)
-
-
-def run(tmp_path: Path, apis: FakeApis, **env: str) -> Path:
-    cfg = config.load(ENV | {"DATA_DIR": str(tmp_path)} | env)
-    db = store.connect(tmp_path / "posts.db")
-    with httpx.Client(transport=httpx.MockTransport(apis)) as client:
-        main.run_cycle(cfg, client, db, tmp_path)
-    return tmp_path
+from instagram_rss import ai, health, main, media
 
 
 def items(path: Path) -> list[ET.Element]:
@@ -74,7 +24,7 @@ def test_cycle_summarizes_videos_and_writes_feeds(tmp_path):
         "https://www.instagram.com/p/Dg3kLt7RG4w/",
         "https://www.instagram.com/p/Dg0tKZSo8Pa/",
     ]
-    assert account_items[0].findtext("title") == "Sujet"
+    assert account_items[0].findtext("title") == TITLE
     assert len(items(out / "all.xml")) == 2
 
     listing = apis.requests[0]
@@ -94,11 +44,13 @@ def test_cycle_summarizes_videos_and_writes_feeds(tmp_path):
     assert body["max_tokens"] == ai.MAX_TOKENS
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert '"fr"' in body["messages"][0]["content"]
-    assert "bonjour" in body["messages"][1]["content"]
+    assert "Bonjour à tous" in body["messages"][1]["content"]
 
     apis.requests.clear()
     run(tmp_path, apis)
-    assert [r.url.host for r in apis.requests] == ["rsshub"]
+    assert [(r.url.host, r.url.path) for r in apis.requests if r.url.path != "/user/balance"] == [
+        ("rsshub", "/instagram/user/laforet.dev")
+    ]
 
 
 @pytest.mark.usefixtures("fake_audio")
@@ -125,7 +77,7 @@ def test_failed_post_is_retried_then_given_up(tmp_path):
         ]
     apis.requests.clear()
     run(tmp_path, apis)
-    assert [r.url.host for r in apis.requests] == ["rsshub"]
+    assert [r.url.host for r in apis.requests if r.url.path != "/user/balance"] == ["rsshub"]
 
 
 @pytest.mark.usefixtures("fake_audio")

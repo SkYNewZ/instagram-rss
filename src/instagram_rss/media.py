@@ -23,3 +23,12 @@ def extract_audio(video_url: str, out: Path, timeout: float = 300) -> Path:
         # shortcut: no chunking, reels are minutes long; split the audio if long videos must be supported.
         raise MediaError(f"audio is {size} bytes, over the {MAX_AUDIO_BYTES}-byte upload limit")
     return out
+
+
+def audio_seconds(path: Path) -> float:
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)  # noqa: S603
+    try:
+        return float(result.stdout)
+    except ValueError:
+        raise MediaError(f"ffprobe failed: {result.stderr.strip()[-300:]}") from None

@@ -30,6 +30,8 @@ docker compose up -d   # pulls ghcr.io/skynewz/instagram-rss:latest (amd64, arm6
 
 Feeds: `http://localhost:8080/feeds/<account>.xml`, and `http://localhost:8080/feeds/all.xml` for every account in one feed. The first check runs at startup and summarizes the `BACKFILL` newest posts.
 
+AI usage: `http://localhost:8080/usage.json`, rewritten each cycle. Per provider: cost over 24 h, 7 days and the current month, cost per published post, wasted cost (retried calls, failed attempts), a `spike` flag (last 24 h above twice the median of the 7 days before), the last rate-limit headers and, for DeepSeek, the balance from `GET /user/balance` with its drop compared to the computed cost. Costs are list prices from the official docs (sources in the file); an unknown model gets `cost_usd: null`. Groq has no usage API: compare with its console.
+
 To follow another account, edit `ACCOUNTS` and restart the `app` container: no rebuild.
 
 Every setting is documented in [`.env.example`](.env.example).

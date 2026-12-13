@@ -243,4 +243,4 @@ def test_summarize_rejects_truncated_reply():
     reply = {"choices": [{"finish_reason": "length", "message": {"content": '{"title": "T", "bul'}}]}
     client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=reply)))
     with pytest.raises(ai.SummaryError, match="max_tokens"):
-        ai.summarize(client, config.load(ENV), "caption", "transcript")
+        ai.summarize(client, config.load(ENV), "caption", "transcript", lambda _: None)

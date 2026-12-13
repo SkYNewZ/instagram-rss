@@ -1,11 +1,13 @@
 import json
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from instagram_rss import media
 from instagram_rss.config import Config
 
 SYSTEM_PROMPT = """You summarize short Instagram videos for an RSS feed.
@@ -31,25 +33,62 @@ class Summary:
     tags: tuple[str, ...]
 
 
-def post_with_retry(client: httpx.Client, url: str, **kwargs: Any) -> httpx.Response:
+@dataclass(frozen=True)
+class Call:
+    engine: str
+    base_url: str
+    model: str
+    status: str
+    units: dict[str, Any] = field(default_factory=dict)
+    rate_limits: dict[str, str] = field(default_factory=dict)
+
+
+type Record = Callable[[Call], None]
+
+
+def rate_limit_headers(response: httpx.Response) -> dict[str, str]:
+    return {k: v for k, v in response.headers.items() if k.startswith("x-ratelimit-")}
+
+
+def post_with_retry(
+    client: httpx.Client, url: str, on_retry: Callable[[httpx.Response], None] = lambda _: None, **kwargs: Any
+) -> httpx.Response:
     for attempt in range(RATE_LIMIT_RETRIES):
         response = client.post(url, **kwargs)
         if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES - 1:
             break
+        on_retry(response)
         retry_after = response.headers.get("retry-after", "")
         time.sleep(min(float(retry_after) if retry_after.isdigit() else 2.0**attempt, 60))
     response.raise_for_status()
     return response
 
 
-def transcribe(client: httpx.Client, cfg: Config, audio: Path) -> str:
-    response = post_with_retry(
+def post_recorded(client: httpx.Client, url: str, record: Record, call: Call, **kwargs: Any) -> httpx.Response:
+    def retried(response: httpx.Response) -> None:
+        record(Call(call.engine, call.base_url, call.model, "429_retried", rate_limits=rate_limit_headers(response)))
+
+    try:
+        return post_with_retry(client, url, retried, **kwargs)
+    except httpx.HTTPStatusError as err:
+        units = {"http_status": err.response.status_code}
+        record(Call(call.engine, call.base_url, call.model, "error", units, rate_limit_headers(err.response)))
+        raise
+
+
+def transcribe(client: httpx.Client, cfg: Config, audio: Path, record: Record) -> str:
+    call = Call("transcription", cfg.transcribe_base_url, cfg.transcribe_model, "ok")
+    seconds = media.audio_seconds(audio)
+    response = post_recorded(
         client,
         f"{cfg.transcribe_base_url}/audio/transcriptions",
+        record,
+        call,
         headers={"Authorization": f"Bearer {cfg.transcribe_api_key}"},
         data={"model": cfg.transcribe_model},
         files={"file": (audio.name, audio.read_bytes(), "audio/mpeg")},
     )
+    record(Call(call.engine, call.base_url, call.model, "ok", {"audio_seconds": seconds}, rate_limit_headers(response)))
     return str(response.json().get("text") or "").strip()
 
 
@@ -80,10 +119,13 @@ def parse_summary(content: str) -> Summary:
     )
 
 
-def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str) -> Summary:
-    response = post_with_retry(
+def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str, record: Record) -> Summary:
+    call = Call("summary", cfg.llm_base_url, cfg.llm_model, "ok")
+    response = post_recorded(
         client,
         f"{cfg.llm_base_url}/chat/completions",
+        record,
+        call,
         headers={"Authorization": f"Bearer {cfg.llm_api_key}"},
         json={
             "model": cfg.llm_model,
@@ -96,7 +138,17 @@ def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str) 
             "temperature": 0.2,
         },
     )
-    choice = response.json()["choices"][0]
-    if choice.get("finish_reason") == "length":
-        raise SummaryError(f"summary cut at max_tokens={MAX_TOKENS}; the model reasons longer than that")
-    return parse_summary(choice["message"]["content"] or "")
+    usage: dict[str, Any] = {}
+    limits = rate_limit_headers(response)
+    try:
+        body = response.json()
+        usage = body.get("usage") or {}
+        choice = body["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise SummaryError(f"summary cut at max_tokens={MAX_TOKENS}; the model reasons longer than that")
+        summary = parse_summary(choice["message"]["content"] or "")
+    except Exception:
+        record(Call(call.engine, call.base_url, call.model, "summary_error", usage, limits))
+        raise
+    record(Call(call.engine, call.base_url, call.model, "ok", usage, limits))
+    return summary

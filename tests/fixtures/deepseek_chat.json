@@ -1,0 +1,31 @@
+{
+  "headers": {},
+  "body": {
+    "model": "deepseek-v4-pro",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "{\n  \"title\": \"Les LLM open source rattrapent les modèles fermés\",\n  \"bullets\": [\n    \"L'auteur parle des modèles de langage open source.\",\n    \"Il estime qu'ils rattrapent les modèles fermés plus vite que prévu.\",\n    \"Il souligne que c'est particulièrement vrai pour le code.\",\n    \"Il invite à s'abonner pour la suite.\"\n  ],\n  \"tags\": [\"llm\", \"open source\", \"ia\", \"code\"]\n}",
+          "reasoning_content": "We need to summarize the video. The content is about open source LLMs. The speaker says they are catching up to closed models faster than expected, especially for code. The context is a short Instagram video. We need to write in French. Title under 12 words. Bullets 3-5 short sentences. Tags 2-4 lowercase.\n\nTitle: \"Les LLM open source rattrapent les modèles fermés\" (8 words) or \"Progrès rapides des LLM open source\" (5 words). Since it's about catching up, I'll use that.\n\nBullets: \n- L'auteur parle des modèles de langage open source.\n- Il estime qu'ils rattrapent les modèles fermés plus vite que prévu.\n- Il souligne que c'est particulièrement vrai pour le code.\n- Il invite à s'abonner pour la suite.\n\nTags: \"llm\", \"open source\", \"ia\", \"code\" (4 tags). Lowercase.\n\nNeed to output only JSON. Ensure French. Use proper accents."
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 270,
+      "completion_tokens": 331,
+      "total_tokens": 601,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 220
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 270
+    }
+  }
+}
