@@ -16,6 +16,8 @@ Invariants:
 - Transcription and summary use only the OpenAI-compatible contract (no provider-specific params), so Groq, Mistral, OpenAI, DeepSeek stay interchangeable through env vars.
 - `httpx` is the only runtime dependency; RSS is built with stdlib `xml.etree`, served by stdlib `http.server` from `DATA_DIR/www`.
 - Account names are validated at `config.load` because they become file names; `all` is reserved for the global feed.
+- From a datacenter IP, RSSHub hits Instagram's login wall (`Please set INSTAGRAM_COOKIE` → 503): run the stack on a residential IP, or set a cookie.
+- In `feed.describe`, text goes through `escape(..., quote=False)`: a plain `escape` makes readers show `&#x27;` for apostrophes.
 
 Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tailscale.yml` (sidecar, `tailscale serve` config inline in `configs.serve`, so the stack deploys from the compose files alone). Settings: `.env.example`.
 
@@ -24,7 +26,12 @@ Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tails
 ```bash
 uv run pytest tests/test_units.py::test_render_rss   # one test
 docker compose up -d --build                          # live run, needs .env
+make deploy                                          # build here, docker load + compose up on DEPLOY_HOST (local.mk) over SSH
 ```
+
+- Trunk-based: `BASE ?= HEAD~1` above the bootstrap block, so `make mutate` / `verify` mutate the last commit, not a diff against `main`.
+- The format hook only runs on Edit/Write: after `sed` or script edits, run `uv run ruff format` before `make verify`.
+- Shared test constants live in `tests/shared.py` (`from shared import ...`): with `--import-mode=importlib`, `conftest` cannot be imported.
 
 <!-- bootstrap:begin (managed block: rerun /bootstrap to update) -->
 ## Commands
