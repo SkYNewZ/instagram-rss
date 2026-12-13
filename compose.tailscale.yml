@@ -15,6 +15,9 @@ services:
         target: /config/serve.json
     volumes:
       - tailscale:/var/lib/tailscale
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128M}
 
   app:
     network_mode: service:tailscale
