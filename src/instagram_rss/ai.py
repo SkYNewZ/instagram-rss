@@ -80,7 +80,7 @@ def summarize(
                 {"role": "user", "content": build_user_message(caption, transcript)},
             ],
             "response_format": {"type": "json_object"},
-            "max_tokens": 1000,
+            "max_tokens": 4000,
             "temperature": 0.2,
         },
     )

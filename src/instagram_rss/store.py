@@ -61,7 +61,7 @@ def save_done(db: sqlite3.Connection, post: Post, summary: Summary) -> None:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'done', 0, ?)
                ON CONFLICT (account, id) DO UPDATE SET title = excluded.title, bullets = excluded.bullets,
                  tags = excluded.tags, status = 'done', updated_at = excluded.updated_at""",
-            (post.account, post.id, post.url, post.published.isoformat(), post.media_type, summary.title,
+            (post.account, post.id, post.url, post.published.astimezone(UTC).isoformat(), post.media_type, summary.title,
              json.dumps(summary.bullets), json.dumps(summary.tags), _now()),
         )  # fmt: skip
 
@@ -76,7 +76,7 @@ def record_failure(db: sqlite3.Connection, post: Post) -> int:
                 post.account,
                 post.id,
                 post.url,
-                post.published.isoformat(),
+                post.published.astimezone(UTC).isoformat(),
                 post.media_type,
                 _now(),
             ),

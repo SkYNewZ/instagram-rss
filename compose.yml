@@ -13,6 +13,7 @@ services:
   app:
     build: .
     restart: unless-stopped
+    init: true
     depends_on:
       rsshub:
         condition: service_healthy
@@ -24,7 +25,7 @@ services:
       DATA_DIR: /data
       PORT: "8080"
     ports:
-      - "${HTTP_PORT:-8080}:8080"
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
     volumes:
       - data:/data
 

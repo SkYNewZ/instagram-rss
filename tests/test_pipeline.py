@@ -20,15 +20,16 @@ SUMMARY = {"title": "Sujet", "bullets": ["Il dit ceci."], "tags": ["ia"]}
 
 
 class FakeApis:
-    def __init__(self, fail_ids: frozenset[str] = frozenset(), rsshub_status: int = 200):
+    def __init__(self, fail_ids: frozenset[str] = frozenset(), broken_accounts: frozenset[str] = frozenset()):
         self.fail_ids = fail_ids
-        self.rsshub_status = rsshub_status
+        self.broken_accounts = broken_accounts
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.url.host == "rsshub":
-            return httpx.Response(self.rsshub_status, json=FIXTURE)
+            broken = request.url.path.rsplit("/", 1)[-1] in self.broken_accounts
+            return httpx.Response(503 if broken else 200, json=FIXTURE)
         if request.url.path.endswith("/audio/transcriptions"):
             return httpx.Response(200, json={"text": " bonjour "})
         body = json.loads(request.content)
@@ -116,10 +117,10 @@ def test_failed_post_is_retried_then_given_up(tmp_path):
 
 @pytest.mark.usefixtures("fake_audio")
 def test_rsshub_failure_keeps_other_accounts_and_feeds(tmp_path):
-    run(tmp_path, FakeApis())
-    out = run(tmp_path, FakeApis(rsshub_status=503), ACCOUNTS="laforet.dev,other")
+    out = run(tmp_path, FakeApis(broken_accounts=frozenset({"broken"})), ACCOUNTS="broken,laforet.dev")
+    assert items(out / "broken.xml") == []
     assert len(items(out / "laforet.dev.xml")) == 2
-    assert items(out / "other.xml") == []
+    assert len(items(out / "all.xml")) == 2
 
 
 def test_feeds_are_served_over_http(tmp_path):

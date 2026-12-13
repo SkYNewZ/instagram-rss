@@ -1,5 +1,6 @@
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -219,3 +220,12 @@ def test_write_atomic_replaces(tmp_path):
     feed.write_atomic(path, b"two")
     assert path.read_bytes() == b"two"
     assert [p.name for p in tmp_path.iterdir()] == ["f.xml"]
+
+
+def test_store_orders_mixed_offsets_by_instant(tmp_path):
+    db = store.connect(tmp_path / "p.db")
+    earlier = replace(make_post("early"), published=datetime(2026, 12, 13, 0, 30, tzinfo=timezone(timedelta(hours=1))))
+    later = replace(make_post("late"), published=datetime(2026, 12, 12, 23, 45, tzinfo=UTC))
+    store.save_done(db, earlier, SUMMARY)
+    store.save_done(db, later, SUMMARY)
+    assert [e.id for e in store.latest_entries(db, ("acc",), 10)] == ["late", "early"]
