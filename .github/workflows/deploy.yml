@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Whole runs queue up: an older run can never push :latest after a newer one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/${{ github.repository }}
   # workflow_run starts from the tip of main: build the commit that verify passed, not a newer one.
@@ -17,7 +22,7 @@ env:
 
 jobs:
   image:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,9 +59,6 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     environment: production
-    concurrency:
-      group: production
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,9 +79,10 @@ jobs:
           install -m 600 /dev/null ~/.ssh/key && printf '%s\n' "$SSH_KEY" > ~/.ssh/key
           ssh-keyscan -T 15 "$ip" > ~/.ssh/known_hosts
           printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/key\n' "$ip" "$SSH_USER" > ~/.ssh/config
-      # Secrets stay in DEPLOY_DIR/.env on the host; only the compose file is replaced.
+      # Secrets stay in /opt/instagram-rss/.env on the host; only the compose file is replaced, never truncated.
       - name: Write the compose file and restart
         timeout-minutes: 5
         run: |
-          make -s deploy-compose | ssh target 'cat > /opt/instagram-rss/docker-compose.yaml'
+          make -s deploy-compose > compose.rendered.yaml
+          ssh target 'cat > /opt/instagram-rss/docker-compose.yaml.new && mv /opt/instagram-rss/docker-compose.yaml.new /opt/instagram-rss/docker-compose.yaml' < compose.rendered.yaml
           ssh target 'cd /opt/instagram-rss && docker compose up -d --pull always --remove-orphans --wait --wait-timeout 180 && docker image prune -f >/dev/null'

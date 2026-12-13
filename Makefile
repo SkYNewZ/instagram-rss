@@ -37,5 +37,6 @@ deploy:
 	@test -n "$(DEPLOY_HOST)" || { echo "set DEPLOY_HOST (e.g. in local.mk)"; exit 1; }
 	docker buildx build --platform $(DEPLOY_PLATFORM) -t $(IMAGE) --load .
 	docker save $(IMAGE) | gzip -1 | ssh $(DEPLOY_HOST) 'gunzip | sudo docker load'
-	$(MAKE) -s deploy-compose | ssh $(DEPLOY_HOST) 'sudo mkdir -p $(DEPLOY_DIR) && sudo tee $(DEPLOY_DIR)/docker-compose.yaml >/dev/null'
+	mkdir -p reports && $(MAKE) -s deploy-compose > reports/deploy-compose.yaml
+	ssh $(DEPLOY_HOST) 'sudo mkdir -p $(DEPLOY_DIR) && sudo tee $(DEPLOY_DIR)/docker-compose.yaml.new >/dev/null && sudo mv $(DEPLOY_DIR)/docker-compose.yaml.new $(DEPLOY_DIR)/docker-compose.yaml' < reports/deploy-compose.yaml
 	ssh $(DEPLOY_HOST) 'cd $(DEPLOY_DIR) && sudo docker compose up -d && sudo docker image prune -f >/dev/null'

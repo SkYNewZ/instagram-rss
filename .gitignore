@@ -8,7 +8,7 @@ __pycache__/
 mutants/
 
 # >>> bootstrap (managed block: rerun /bootstrap to update)
-reports/mutation/
+reports/
 mutants/
 
 # From https://github.com/github/gitignore
