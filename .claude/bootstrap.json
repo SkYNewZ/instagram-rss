@@ -1,0 +1,10 @@
+{
+  "base": "main",
+  "ci": "none",
+  "formatter": "ruff",
+  "reviewer": null,
+  "rules": [],
+  "stack": "python",
+  "stop_hook": false,
+  "threshold": 60
+}
