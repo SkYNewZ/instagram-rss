@@ -36,6 +36,10 @@ Every setting is documented in [`.env.example`](.env.example).
 
 From a home connection, RSSHub lists public profiles without a cookie. From a datacenter IP, Instagram often answers 401 or 429. Then set `INSTAGRAM_COOKIE` to the `sessionid` and `ds_user_id` cookies of a **throwaway** account. The account may get suspended, so never use your own.
 
+### Deploy to another Docker host
+
+`make deploy DEPLOY_HOST=<ssh host>` builds the image locally (`DEPLOY_PLATFORM`, default `linux/arm64`), loads it on the host over SSH, writes `DEPLOY_DIR/docker-compose.yaml` (default `/opt/instagram-rss`, Tailscale variant) and starts it. The host needs Docker and passwordless `sudo`; create `DEPLOY_DIR/.env` there once. Put `DEPLOY_HOST = ...` in a git-ignored `local.mk` to skip the argument.
+
 ## Tailnet only (Tailscale)
 
 `compose.tailscale.yml` adds a `tailscale/tailscale` sidecar. The app shares its network and publishes no port. The feeds are served over HTTPS at `https://<TS_HOSTNAME>.<tailnet>.ts.net/feeds/`.
