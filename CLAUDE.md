@@ -1,4 +1,29 @@
-# instagram-rss
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Service that turns Instagram accounts into RSS 2.0 feeds: one entry per post, summarized from what is said in the video.
+
+## Architecture
+
+`main.run_cycle` runs every `POLL_INTERVAL`, per account in `ACCOUNTS`:
+`rsshub.fetch_posts` (RSSHub container, `/instagram/user/<name>?format=json`) → keep `MEDIA_TYPES`, then the `BACKFILL` newest → skip ids `store.settled_ids` returns → `media.extract_audio` (ffmpeg on the signed CDN mp4) → `ai.transcribe` → `ai.summarize` (JSON mode) → `store.save_done`. Then `write_feeds` renders `<account>.xml` and `all.xml` from SQLite.
+
+Invariants:
+- A post or account failure is logged and never stops the cycle; `store.record_failure` retries next cycle, `failed` after `MAX_ATTEMPTS`. Feeds are only replaced atomically, so the last good one stays served.
+- Video detection comes from RSSHub's `content_html` (`<source src>`), contract read from RSSHub `lib/routes/instagram/templates/render.ts`. `tests/fixtures/rsshub_laforet.json` is a recorded response: re-record it if RSSHub changes.
+- Transcription and summary use only the OpenAI-compatible contract (no provider-specific params), so Groq, Mistral, OpenAI, DeepSeek stay interchangeable through env vars.
+- `httpx` is the only runtime dependency; RSS is built with stdlib `xml.etree`, served by stdlib `http.server` from `DATA_DIR/www`.
+- Account names are validated at `config.load` because they become file names; `all` is reserved for the global feed.
+
+Deployment: `compose.yml` (RSSHub + app, `data` volume), optional `compose.tailscale.yml` (sidecar, `tailscale serve` from `deploy/tailscale/serve.json`). Settings: `.env.example`.
+
+## Commands
+
+```bash
+uv run pytest tests/test_units.py::test_render_rss   # one test
+docker compose up -d --build                          # live run, needs .env
+```
 
 <!-- bootstrap:begin (managed block: rerun /bootstrap to update) -->
 ## Commands
