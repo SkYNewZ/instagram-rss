@@ -34,7 +34,7 @@ per-file-ignores = { "tests/**" = ["S101", "S105", "S106", "S311", "S314", "S603
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib"]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 
 [tool.mutmut]
 paths_to_mutate = ["src/"]

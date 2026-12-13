@@ -1,6 +1,7 @@
 import functools
 import logging
 import os
+import signal
 import sqlite3
 import sys
 import tempfile
@@ -22,22 +23,8 @@ def summarize_post(cfg: Config, client: httpx.Client, post: rsshub.Post) -> ai.S
     if post.video_url:
         with tempfile.TemporaryDirectory() as tmp:
             audio = media.extract_audio(post.video_url, Path(tmp) / "audio.mp3")
-            transcript = ai.transcribe(
-                client,
-                cfg.transcribe_base_url,
-                cfg.transcribe_api_key,
-                cfg.transcribe_model,
-                audio,
-            )
-    return ai.summarize(
-        client,
-        cfg.llm_base_url,
-        cfg.llm_api_key,
-        cfg.llm_model,
-        cfg.summary_language,
-        post.caption,
-        transcript,
-    )
+            transcript = ai.transcribe(client, cfg, audio)
+    return ai.summarize(client, cfg, post.caption, transcript)
 
 
 def process_account(cfg: Config, client: httpx.Client, db: sqlite3.Connection, account: str) -> None:
@@ -64,23 +51,16 @@ def process_account(cfg: Config, client: httpx.Client, db: sqlite3.Connection, a
 
 
 def write_feeds(cfg: Config, db: sqlite3.Connection, feeds_dir: Path) -> None:
-    for account in cfg.accounts:
-        entries = store.latest_entries(db, (account,), cfg.feed_size)
-        content = feed.render_rss(
-            f"@{account} on Instagram",
-            f"https://www.instagram.com/{account}/",
-            f"Summaries of the latest posts of @{account}",
-            entries,
-        )
-        feed.write_atomic(feeds_dir / f"{account}.xml", content)
-    entries = store.latest_entries(db, cfg.accounts, cfg.feed_size)
-    content = feed.render_rss(
-        "Instagram summaries",
-        "https://www.instagram.com/",
-        f"Latest posts of {', '.join(cfg.accounts)}",
-        entries,
-    )
-    feed.write_atomic(feeds_dir / f"{GLOBAL_FEED}.xml", content)
+    feeds: list[tuple[str, tuple[str, ...], str, str, str]] = [
+        (account, (account,), f"@{account} on Instagram", f"https://www.instagram.com/{account}/",
+         f"Summaries of the latest posts of @{account}")
+        for account in cfg.accounts
+    ]  # fmt: skip
+    feeds.append((GLOBAL_FEED, cfg.accounts, "Instagram summaries", "https://www.instagram.com/",
+                  f"Latest posts of {', '.join(cfg.accounts)}"))  # fmt: skip
+    for name, accounts, title, link, description in feeds:
+        entries = store.latest_entries(db, accounts, cfg.feed_size)
+        feed.write_atomic(feeds_dir / f"{name}.xml", feed.render_rss(title, link, description, entries))
 
 
 def run_cycle(cfg: Config, client: httpx.Client, db: sqlite3.Connection, feeds_dir: Path) -> None:
@@ -102,6 +82,8 @@ def serve(root: Path, port: int) -> ThreadingHTTPServer:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # PID 1 in a container ignores SIGTERM unless a handler is set: without it every stop ends in SIGKILL.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         cfg = load(os.environ)
     except ConfigError as err:

@@ -1,5 +1,5 @@
 # Trunk-based repo: diffing against main is always empty, so mutate what the last commit and the work tree change.
-BASE := HEAD~1
+BASE ?= HEAD~1
 
 # >>> bootstrap (managed block: rerun /bootstrap to update)
 MUTATION_THRESHOLD ?= 60

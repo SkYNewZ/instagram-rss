@@ -4,11 +4,17 @@ from pathlib import Path
 
 import httpx
 
+from instagram_rss.config import Config
+
 SYSTEM_PROMPT = """You summarize short Instagram videos for an RSS feed.
 The reader does not watch the video: tell them the subject, the author's opinion and the context.
 Write in the language with ISO code "{language}".
 Reply with json only, in exactly this shape:
 {{"title": "subject of the post in under 12 words", "bullets": ["3 to 5 short sentences: what is said, the opinion, the context"], "tags": ["2 to 4 lowercase theme tags"]}}"""
+
+
+# Room for reasoning models (deepseek-flash, gpt-oss) whose thinking tokens count against the cap.
+MAX_TOKENS = 4000
 
 
 class SummaryError(ValueError):
@@ -22,12 +28,12 @@ class Summary:
     tags: tuple[str, ...]
 
 
-def transcribe(client: httpx.Client, base_url: str, api_key: str, model: str, audio: Path) -> str:
+def transcribe(client: httpx.Client, cfg: Config, audio: Path) -> str:
     with audio.open("rb") as f:
         response = client.post(
-            f"{base_url}/audio/transcriptions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            data={"model": model},
+            f"{cfg.transcribe_base_url}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {cfg.transcribe_api_key}"},
+            data={"model": cfg.transcribe_model},
             files={"file": (audio.name, f, "audio/mpeg")},
         )
     response.raise_for_status()
@@ -61,28 +67,23 @@ def parse_summary(content: str) -> Summary:
     )
 
 
-def summarize(
-    client: httpx.Client,
-    base_url: str,
-    api_key: str,
-    model: str,
-    language: str,
-    caption: str,
-    transcript: str,
-) -> Summary:
+def summarize(client: httpx.Client, cfg: Config, caption: str, transcript: str) -> Summary:
     response = client.post(
-        f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
+        f"{cfg.llm_base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {cfg.llm_api_key}"},
         json={
-            "model": model,
+            "model": cfg.llm_model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT.format(language=language)},
+                {"role": "system", "content": SYSTEM_PROMPT.format(language=cfg.summary_language)},
                 {"role": "user", "content": build_user_message(caption, transcript)},
             ],
             "response_format": {"type": "json_object"},
-            "max_tokens": 4000,
+            "max_tokens": MAX_TOKENS,
             "temperature": 0.2,
         },
     )
     response.raise_for_status()
-    return parse_summary(response.json()["choices"][0]["message"]["content"] or "")
+    choice = response.json()["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise SummaryError(f"summary cut at max_tokens={MAX_TOKENS}; the model reasons longer than that")
+    return parse_summary(choice["message"]["content"] or "")

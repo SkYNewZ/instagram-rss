@@ -54,41 +54,31 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _row(post: Post) -> tuple[str, str, str, str, str, str]:
+    return post.account, post.id, post.url, post.published.isoformat(), post.media_type, _now()
+
+
 def save_done(db: sqlite3.Connection, post: Post, summary: Summary) -> None:
     with db:
         db.execute(
-            """INSERT INTO posts (account, id, url, published, media_type, title, bullets, tags, status, attempts, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'done', 0, ?)
+            """INSERT INTO posts (account, id, url, published, media_type, updated_at, title, bullets, tags, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'done')
                ON CONFLICT (account, id) DO UPDATE SET title = excluded.title, bullets = excluded.bullets,
                  tags = excluded.tags, status = 'done', updated_at = excluded.updated_at""",
-            (post.account, post.id, post.url, post.published.astimezone(UTC).isoformat(), post.media_type, summary.title,
-             json.dumps(summary.bullets), json.dumps(summary.tags), _now()),
-        )  # fmt: skip
+            (*_row(post), summary.title, json.dumps(summary.bullets), json.dumps(summary.tags)),
+        )
 
 
 def record_failure(db: sqlite3.Connection, post: Post) -> int:
     with db:
-        db.execute(
-            """INSERT INTO posts (account, id, url, published, media_type, status, attempts, updated_at)
-               VALUES (?, ?, ?, ?, ?, 'pending', 1, ?)
-               ON CONFLICT (account, id) DO UPDATE SET attempts = attempts + 1, updated_at = excluded.updated_at""",
-            (
-                post.account,
-                post.id,
-                post.url,
-                post.published.astimezone(UTC).isoformat(),
-                post.media_type,
-                _now(),
-            ),
-        )
-        db.execute(
-            "UPDATE posts SET status = 'failed' WHERE account = ? AND id = ? AND attempts >= ?",
-            (post.account, post.id, MAX_ATTEMPTS),
-        )
-    (attempts,) = db.execute(
-        "SELECT attempts FROM posts WHERE account = ? AND id = ?",
-        (post.account, post.id),
-    ).fetchone()
+        (attempts,) = db.execute(
+            """INSERT INTO posts (account, id, url, published, media_type, updated_at, status, attempts)
+               VALUES (?, ?, ?, ?, ?, ?, IIF(1 >= ?, 'failed', 'pending'), 1)
+               ON CONFLICT (account, id) DO UPDATE SET attempts = attempts + 1, updated_at = excluded.updated_at,
+                 status = IIF(attempts + 1 >= ?, 'failed', 'pending')
+               RETURNING attempts""",
+            (*_row(post), MAX_ATTEMPTS, MAX_ATTEMPTS),
+        ).fetchone()
     return attempts
 
 

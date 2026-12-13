@@ -1,15 +1,14 @@
 import json
-from dataclasses import replace
-from datetime import UTC, datetime, timedelta, timezone
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+import httpx
 import pytest
+from shared import ENV, FIXTURE
 
 from instagram_rss import ai, config, feed, rsshub, store
-
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "rsshub_laforet.json").read_text())
-ENV = {"ACCOUNTS": "laforet.dev", "TRANSCRIBE_API_KEY": "t", "LLM_API_KEY": "l"}
 
 
 def make_post(id_: str = "1", day: int = 1, video: bool = True, account: str = "acc") -> rsshub.Post:
@@ -222,10 +221,26 @@ def test_write_atomic_replaces(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["f.xml"]
 
 
-def test_store_orders_mixed_offsets_by_instant(tmp_path):
-    db = store.connect(tmp_path / "p.db")
-    earlier = replace(make_post("early"), published=datetime(2026, 12, 13, 0, 30, tzinfo=timezone(timedelta(hours=1))))
-    later = replace(make_post("late"), published=datetime(2026, 12, 12, 23, 45, tzinfo=UTC))
-    store.save_done(db, earlier, SUMMARY)
-    store.save_done(db, later, SUMMARY)
-    assert [e.id for e in store.latest_entries(db, ("acc",), 10)] == ["late", "early"]
+def test_parse_items_normalizes_offsets_to_utc():
+    items = [
+        {"id": 1, "url": "u1", "date_published": "2026-12-13T00:30:00+01:00", "content_html": ""},
+        {"id": 2, "url": "u2", "date_published": "2026-12-12T23:45:00Z", "content_html": ""},
+    ]
+    posts = rsshub.parse_items("acc", {"items": items})
+    assert [p.id for p in posts] == ["2", "1"]
+    assert posts[1].published.isoformat() == "2026-12-12T23:30:00+00:00"
+
+
+def test_write_atomic_keeps_unchanged_file(tmp_path):
+    path = tmp_path / "f.xml"
+    feed.write_atomic(path, b"same")
+    os.utime(path, (0, 0))
+    feed.write_atomic(path, b"same")
+    assert path.stat().st_mtime == 0
+
+
+def test_summarize_rejects_truncated_reply():
+    reply = {"choices": [{"finish_reason": "length", "message": {"content": '{"title": "T", "bul'}}]}
+    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=reply)))
+    with pytest.raises(ai.SummaryError, match="max_tokens"):
+        ai.summarize(client, config.load(ENV), "caption", "transcript")

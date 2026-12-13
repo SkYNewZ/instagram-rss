@@ -35,6 +35,8 @@ def render_rss(title: str, link: str, description: str, entries: Sequence[Entry]
 
 
 def write_atomic(path: Path, content: bytes) -> None:
+    if path.exists() and path.read_bytes() == content:
+        return
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(content)
     tmp.replace(path)

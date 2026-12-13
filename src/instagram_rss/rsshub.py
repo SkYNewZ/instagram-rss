@@ -2,7 +2,7 @@ import html
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 
@@ -35,7 +35,7 @@ def parse_items(account: str, feed: Mapping[str, object]) -> list[Post]:
                 account=account,
                 id=str(item["id"]),
                 url=item["url"],
-                published=datetime.fromisoformat(item["date_published"]),
+                published=datetime.fromisoformat(item["date_published"]).astimezone(UTC),
                 caption=item.get("summary") or "",
                 video_url=html.unescape(match.group(1)) if match else None,
             )

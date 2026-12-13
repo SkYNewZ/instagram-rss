@@ -6,10 +6,10 @@ from xml.etree import ElementTree as ET
 
 import httpx
 import pytest
+from shared import FIXTURE
 
-from instagram_rss import config, main, media
+from instagram_rss import config, main, media, store
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "rsshub_laforet.json").read_text())
 ENV = {
     "ACCOUNTS": "laforet.dev",
     "TRANSCRIBE_API_KEY": "stt-key",
@@ -49,7 +49,7 @@ def fake_audio(monkeypatch):
 
 def run(tmp_path: Path, apis: FakeApis, **env: str) -> Path:
     cfg = config.load(ENV | {"DATA_DIR": str(tmp_path)} | env)
-    db = main.store.connect(tmp_path / "posts.db")
+    db = store.connect(tmp_path / "posts.db")
     with httpx.Client(transport=httpx.MockTransport(apis)) as client:
         main.run_cycle(cfg, client, db, tmp_path)
     return tmp_path

@@ -13,7 +13,6 @@ services:
   app:
     build: .
     restart: unless-stopped
-    init: true
     depends_on:
       rsshub:
         condition: service_healthy
