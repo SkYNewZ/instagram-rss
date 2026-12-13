@@ -28,7 +28,7 @@ def summarize_post(cfg: Config, client: httpx.Client, post: rsshub.Post) -> ai.S
     return ai.summarize(client, cfg, post.caption, transcript)
 
 
-POST_SPECIFIC_STATUS = frozenset({400, 413, 415, 422})
+POST_SPECIFIC_STATUS = frozenset({413, 415, 422})
 
 
 def is_post_failure(exc: Exception) -> bool:

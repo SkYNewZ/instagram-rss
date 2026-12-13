@@ -215,6 +215,7 @@ def test_provider_outage_spends_no_attempt(tmp_path):
         (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(422)), True),
         (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(503)), False),
         (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(401)), False),
+        (httpx.HTTPStatusError("", request=httpx.Request("POST", "u"), response=httpx.Response(400)), False),
         (httpx.ConnectTimeout("t"), False),
     ],
 )
