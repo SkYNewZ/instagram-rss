@@ -25,7 +25,7 @@ flowchart LR
 
 ```bash
 cp .env.example .env   # set ACCOUNTS, TRANSCRIBE_API_KEY, LLM_API_KEY
-docker compose up -d   # pulls ghcr.io/skynewz/instagram-rss (amd64, arm64); add --build to build from source
+docker compose up -d   # pulls ghcr.io/skynewz/instagram-rss:latest (amd64, arm64; :sha-<commit> per build); add --build to build from source
 ```
 
 Feeds: `http://localhost:8080/feeds/<account>.xml`, and `http://localhost:8080/feeds/all.xml` for every account in one feed. The first check runs at startup and summarizes the `BACKFILL` newest posts.
