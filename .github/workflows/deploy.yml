@@ -59,15 +59,19 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      id-token: write # Tailscale workload identity federation: no Tailscale secret is stored
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.REVISION }}
       - uses: tailscale/github-action@v4
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          oauth-client-id: ${{ vars.TS_OIDC_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
           tags: tag:ci
+          version: latest # workload identity needs Tailscale 1.90.1 or later
       - name: Reach the host over the tailnet
         env:
           SSH_USER: ${{ secrets.SSH_USER }}
